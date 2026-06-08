@@ -8,6 +8,7 @@ const vazio = { nome: "", categoria: "Seleções", preco: "", tag: "", tamanhos:
 export default function Produtos() {
   const [produtos, setProdutos] = useState([]);
   const [form, setForm] = useState(null); // null | objeto em edição
+  const [enviando, setEnviando] = useState(false);
 
   useEffect(() => { carregar(); }, []);
   async function carregar() {
@@ -17,6 +18,26 @@ export default function Produtos() {
 
   function novo() { setForm({ ...vazio }); }
   function editar(p) { setForm({ ...p, tamanhos: (p.tamanhos || []).join(",") }); }
+
+  async function enviarImagem(e) {
+    const arquivo = e.target.files && e.target.files[0];
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith("image/")) { alert("Selecione um arquivo de imagem."); return; }
+    if (arquivo.size > 5 * 1024 * 1024) { alert("A imagem deve ter no máximo 5MB."); return; }
+
+    setEnviando(true);
+    try {
+      const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase();
+      const nome = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error } = await supabase.storage.from("produtos").upload(nome, arquivo, { upsert: false });
+      if (error) { alert("Erro ao enviar imagem: " + error.message); return; }
+      const { data } = supabase.storage.from("produtos").getPublicUrl(nome);
+      setForm((f) => ({ ...f, img: data.publicUrl }));
+    } finally {
+      setEnviando(false);
+      e.target.value = ""; // permite reenviar o mesmo arquivo
+    }
+  }
 
   async function salvar() {
     if (!form.nome || !form.preco) return alert("Preencha nome e preço.");
@@ -67,9 +88,22 @@ export default function Produtos() {
                 <option value="1">Sim</option><option value="0">Não</option>
               </select>
             </div>
-            <div className="full"><label>Link da foto (URL da imagem)</label><input value={form.img} onChange={(e) => setForm({ ...form, img: e.target.value })} placeholder="https://..." /></div>
+
+            <div className="full">
+              <label>Foto do produto</label>
+              <input type="file" accept="image/*" onChange={enviarImagem} disabled={enviando} />
+              {enviando && <span style={{ marginLeft: 10, color: "#8a93a0" }}>Enviando...</span>}
+            </div>
+            <div className="full"><label>Ou cole o link da foto (URL da imagem)</label><input value={form.img} onChange={(e) => setForm({ ...form, img: e.target.value })} placeholder="https://..." /></div>
+            {form.img && (
+              <div className="full">
+                <label>Prévia</label>
+                <img src={form.img} alt="Prévia do produto" style={{ maxWidth: 160, maxHeight: 160, borderRadius: 8, display: "block" }} />
+              </div>
+            )}
+
             <div className="full" style={{ display: "flex", gap: 10 }}>
-              <button className="abtn" onClick={salvar}>Salvar</button>
+              <button className="abtn" onClick={salvar} disabled={enviando}>Salvar</button>
               <button className="abtn sec" onClick={() => setForm(null)}>Cancelar</button>
             </div>
           </div>
